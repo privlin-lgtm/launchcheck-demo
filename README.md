@@ -42,16 +42,37 @@ merged.
    publishable key and the table `customers`. Tick "I confirm this app is mine",
    then scan.
 
-## Expected scan
+## Scan result
+
+Live LaunchCheck scan on 10 December 2026 of https://launchcheck-demo.vercel.app,
+with the Supabase project added and "I confirm this app is mine" ticked:
+**score 0 / 100**, findings in all three checks, AI summary shown.
 
 | Check | Finding | Severity | Points off |
 | --- | --- | --- | --- |
-| Secrets | Supabase secret key in code (`config.js`) | critical | 40 |
+| Secrets | Supabase secret key in code (`config.js:6`) | critical | 40 |
 | Supabase | Table customers is readable with the public key | critical | 40 |
-| Headers | To be measured after the first deploy | | |
+| Headers | No Content-Security-Policy | high | 20 |
+| Headers | X-Content-Type-Options is not "nosniff" | medium | 8 |
+| Headers | No X-Frame-Options or CSP frame-ancestors | medium | 8 |
+| Headers | No Referrer-Policy | low | 3 |
+| Headers | No Permissions-Policy | low | 3 |
 
-Before measuring, the headers check is expected to find no Content-Security-Policy
-(high), no X-Content-Type-Options and no X-Frame-Options (medium each), and no
-Referrer-Policy and no Permissions-Policy (low each). Vercel sends
-Strict-Transport-Security itself. The score is 0: the findings add up to more
-than 100 points, and the score never goes below 0.
+That is 122 points off; the score never goes below 0. Added without its Supabase
+project, the same app scores 18 and the Supabase check shows as skipped.
+
+Headers the production domain returned on 10 December 2026. Vercel adds these
+itself; this repo sets none:
+
+```
+HTTP 200
+strict-transport-security: max-age=63072000; includeSubDomains; preload
+server: Vercel
+access-control-allow-origin: *
+cache-control: public, max-age=0, must-revalidate
+content-type: text/html; charset=utf-8
+```
+
+Vercel's Strict-Transport-Security is long enough, so there is no HSTS finding.
+If a later scan shows different header findings, Vercel has changed its
+defaults: update this section, and still add no headers.
