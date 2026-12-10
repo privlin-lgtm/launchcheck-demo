@@ -1,0 +1,45 @@
+name: Supabase keep-alive
+
+# Supabase pauses Free plan projects after about a week with too little activity:
+# https://supabase.com/docs/guides/platform/free-project-pausing
+# This reads one row through the REST API every two days, so the demo project stays awake
+# until Demo Day (Sun 20 Dec 2026). It also checks that the demo still works: the run fails
+# unless a row comes back, and GitHub emails the failure.
+# The URL and publishable key are in plain text on purpose: the repo is public and the
+# publishable key is public by design (see AGENTS.md).
+
+on:
+  schedule:
+    # 05:17 UTC on odd days of the month. Scheduled runs start only once this file is on main.
+    - cron: "17 5 */2 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Read one customer from Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      SUPABASE_URL: https://mjqvebykvpdtofonjgku.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_NVhZCbI25g8Mopk7OiMqkw_-rlfoOae
+    steps:
+      - name: Ask PostgREST for one row of customers
+        # Same query as LaunchCheck's Supabase check, so both see the table the same way.
+        run: |
+          status=$(curl -sS -o response.json -w '%{http_code}' \
+            --retry 2 --retry-delay 10 --connect-timeout 10 --max-time 20 \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            "$SUPABASE_URL/rest/v1/customers?select=*&limit=1") || true
+          echo "HTTP $status: $(head -c 300 response.json 2>/dev/null)"
+          if [ "$status" != "200" ]; then
+            echo "::error::Supabase answered HTTP $status. The project may be paused or the key may have changed."
+            exit 1
+          fi
+          # A readable table answers [{...}]. An empty [] means the select policy or the rows
+          # are gone, and LaunchCheck would find no open table on Demo Day.
+          if ! grep -q '^\[{' response.json; then
+            echo "::error::No row came back. Run setup.sql again so the demo table is readable."
+            exit 1
+          fi
